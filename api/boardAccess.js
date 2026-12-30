@@ -28,6 +28,7 @@ export function enforceBootstrapAdminMembers(members) {
 
 export const ACCESS_KEY = "fliipa-kanban:access";
 export const MEMBERS_KEY = "fliipa-kanban:members";
+const DELETED_MEMBERS_KEY = "fliipa-kanban:deleted-members";
 
 export { SEED_MEMBERS };
 
@@ -127,7 +128,7 @@ export function isBoardAdmin(email, board) {
   return admins.includes(norm);
 }
 
-const ACCESS_MANAGE_KEYS = new Set([ACCESS_KEY, MEMBERS_KEY]);
+const ACCESS_MANAGE_KEYS = new Set([ACCESS_KEY, MEMBERS_KEY, DELETED_MEMBERS_KEY]);
 
 export function putTouchesAccessControl(incoming) {
   if (!incoming || typeof incoming !== "object") return false;
@@ -137,6 +138,16 @@ export function putTouchesAccessControl(incoming) {
 export function withoutAccessControl(incoming) {
   return Object.fromEntries(
     Object.entries(incoming || {}).filter(([key]) => !ACCESS_MANAGE_KEYS.has(key))
+  );
+}
+
+/** Claves de usuarios o acceso que `incoming` trae distintas de lo guardado. */
+export function changedAccessKeys(incoming, stored) {
+  return [...ACCESS_MANAGE_KEYS].filter(
+    (key) =>
+      incoming &&
+      incoming[key] != null &&
+      JSON.stringify(parseJson(incoming[key], null)) !== JSON.stringify(parseJson(stored?.[key], null))
   );
 }
 

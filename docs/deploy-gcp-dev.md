@@ -127,8 +127,8 @@ npm run seed:access
 
 La usa `fliipa-mcp` (credits-platform, PROD). Crea, edita y manda a la papelera **una tarea a la vez**.
 
-- **Auth:** token de identidad de Google de una cuenta en `BOARD_SERVICE_ACCOUNTS`, con audiencia `BOARD_SERVICE_AUDIENCE`. Sin esas dos variables la API responde 401. Ni Firebase ni `BOARD_WRITE_KEY` sirven aquí.
+- **Auth:** token de identidad de Google de una cuenta en `BOARD_SERVICE_ACCOUNTS`, con audiencia `BOARD_SERVICE_AUDIENCE`. Sin esas dos variables la API responde 401. Ni Firebase ni `BOARD_WRITE_KEY` sirven aquí. La audiencia es el host completo (`https://dev-apps.fliipa.com`): otro servicio de ese host que valide tokens debe usar una audiencia propia.
 - **Autor:** `x-board-actor` (correo autenticado por el servicio) o `x-board-requested-by` (persona declarada en Slack: debe estar en el tablero y queda con `verified: false`). Se guarda en `createdBy` / `updatedBy` / `deletedBy`.
 - **Conflictos:** `PATCH` y `DELETE` exigen `version`; si la tarea cambió, responden 409 con la versión actual.
 
-El `PUT /api/board` del navegador también es transaccional y fusiona tareas e iniciativas por registro (`api/boardMerge.js`): una pestaña vieja no borra ni revive nada. Si quien guarda no es admin, los usuarios y accesos que reenvía se ignoran.
+El `PUT /api/board` del navegador también es transaccional y fusiona tareas e iniciativas por registro (`api/boardMerge.js`): una pestaña vieja no borra ni revive nada. Si quien guarda no es admin, los usuarios y accesos que reenvía se ignoran; si traían cambios, la respuesta los lista en `ignored`.

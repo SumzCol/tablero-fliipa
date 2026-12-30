@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { withoutAccessControl } from "./boardAccess.js";
+import { changedAccessKeys, withoutAccessControl } from "./boardAccess.js";
 import { assertCanRead, assertCanWrite } from "./boardAuth.js";
 import { mergeBoardPut } from "./boardData.js";
 import {
@@ -160,10 +160,11 @@ export default async function handler(req, res) {
       // El navegador reenvía el tablero completo: usuarios y acceso solo los cambia un admin.
       const accepted = auth.isAdmin ? incoming : withoutAccessControl(incoming);
       const author = auth.email ? { email: auth.email, via: "web" } : null;
-      await updateBoardBlob((current) => ({
+      const ignored = await updateBoardBlob((current) => ({
         board: mergeBoardPut(current, accepted, { author }),
+        result: auth.isAdmin ? [] : changedAccessKeys(incoming, current),
       }));
-      json(res, 200, { ok: true });
+      json(res, 200, ignored.length ? { ok: true, ignored } : { ok: true });
       return;
     }
 

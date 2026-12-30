@@ -16,7 +16,7 @@ Object.assign(process.env, {
 });
 const { default: tasksHandler } = await import("../api/tasks.js");
 const { mergeBoardPut, readTasks } = await import("../api/boardData.js");
-const { putOnlyTouchesAccessControl, withoutAccessControl } = await import("../api/boardAccess.js");
+const { changedAccessKeys, putOnlyTouchesAccessControl, withoutAccessControl } = await import("../api/boardAccess.js");
 const { default: boardHandler } = await import("../api/board.js");
 
 const T = "fliipa-kanban:tasks";
@@ -180,8 +180,11 @@ test("PUT con tareas corruptas falla sin tocar lo guardado", async () => {
 });
 
 test("quien no es admin guarda tareas, pero no usuarios ni acceso", () => {
-  const full = { [T]: "[]", "fliipa-kanban:members": "[]", "fliipa-kanban:access": "{}", _updatedAt: 1 };
+  const full = { [T]: "[]", "fliipa-kanban:members": "[]", "fliipa-kanban:access": "{}", "fliipa-kanban:deleted-members": '{"m2":{"deletedAt":9}}', _updatedAt: 1 };
   assert.equal(putOnlyTouchesAccessControl(full), false);
   assert.deepEqual(Object.keys(withoutAccessControl(full)), [T, "_updatedAt"]);
   assert.equal(putOnlyTouchesAccessControl({ "fliipa-kanban:members": "[]", _updatedAt: 1 }), true);
+  assert.equal(putOnlyTouchesAccessControl({ "fliipa-kanban:deleted-members": "{}" }), true);
+  const current = { "fliipa-kanban:members": "[ ]", "fliipa-kanban:access": "{}", "fliipa-kanban:deleted-members": "{}" };
+  assert.deepEqual(changedAccessKeys(full, current), ["fliipa-kanban:deleted-members"]);
 });
