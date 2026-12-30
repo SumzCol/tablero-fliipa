@@ -109,9 +109,7 @@ async function firestoreDoc() {
   return firestoreDocRef;
 }
 
-async function readFirestoreBoard() {
-  const ref = await firestoreDoc();
-  const snap = await ref.get();
+function parseStoredBoard(snap) {
   if (!snap.exists) return {};
   const raw = snap.get("payloadJson");
   if (typeof raw !== "string" || !raw.trim()) return {};
@@ -123,16 +121,32 @@ async function readFirestoreBoard() {
   }
 }
 
+async function readFirestoreBoard() {
+  const ref = await firestoreDoc();
+  return parseStoredBoard(await ref.get());
+}
+
+function firestoreRecord(data) {
+  const payloadJson = JSON.stringify(data);
+  return {
+    payloadJson,
+    payloadSha1: createHash("sha1").update(payloadJson).digest("hex"),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
 async function writeFirestoreBoard(data) {
   const ref = await firestoreDoc();
-  await ref.set(
-    {
-      payloadJson: JSON.stringify(data),
-      payloadSha1: createHash("sha1").update(JSON.stringify(data)).digest("hex"),
-      updatedAt: new Date().toISOString(),
-    },
-    { merge: true }
-  );
+  await ref.set(firestoreRecord(data), { merge: true });
+}
+
+async function updateFirestoreBoard(mutate) {
+  const ref = await firestoreDoc();
+  return firestoreDb.runTransaction(async (tx) => {
+    const { board, result } = mutate(parseStoredBoard(await tx.get(ref)));
+    tx.set(ref, firestoreRecord(board), { merge: true });
+    return result;
+  });
 }
 
 export async function readBoardBlob() {
@@ -155,6 +169,25 @@ export async function writeBoardBlob(data) {
     return writeSQLiteBoard(data);
   }
   writeFileBoard(data);
+}
+
+let localUpdates = Promise.resolve();
+
+/**
+ * Leer, modificar y guardar sin que otro guardado se cuele en medio.
+ * `mutate(board)` es síncrona, devuelve `{ board, result }` y puede repetirse: Firestore
+ * reintenta la transacción si el documento cambió. Si lanza, no se guarda nada.
+ */
+export async function updateBoardBlob(mutate) {
+  if (resolveBoardStoreKind() === "firestore") return updateFirestoreBoard(mutate);
+  // Los demás almacenes son de un solo proceso (local): basta con ponerlos en fila.
+  const run = localUpdates.then(async () => {
+    const { board, result } = mutate(await readBoardBlob());
+    await writeBoardBlob(board);
+    return result;
+  });
+  localUpdates = run.catch(() => {});
+  return run;
 }
 
 export function boardStoreConfigError() {

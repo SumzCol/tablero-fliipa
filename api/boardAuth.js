@@ -2,7 +2,7 @@ import { verifyFirebaseBearer } from "./firebaseAdmin.js";
 import {
   isEmailAllowed,
   isBoardAdmin,
-  putTouchesAccessControl,
+  putOnlyTouchesAccessControl,
 } from "./boardAccess.js";
 import { readBoardBlob } from "./boardStore.js";
 
@@ -70,7 +70,7 @@ export async function assertCanWrite(req, incoming) {
     throw err;
   }
   if (auth.kind === "writeKey" || auth.kind === "open") return auth;
-  if (putTouchesAccessControl(incoming) && !auth.isAdmin) {
+  if (putOnlyTouchesAccessControl(incoming) && !auth.isAdmin) {
     const err = new Error("Solo un admin puede cambiar usuarios o acceso");
     err.status = 403;
     throw err;

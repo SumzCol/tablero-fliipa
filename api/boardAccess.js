@@ -28,6 +28,7 @@ export function enforceBootstrapAdminMembers(members) {
 
 export const ACCESS_KEY = "fliipa-kanban:access";
 export const MEMBERS_KEY = "fliipa-kanban:members";
+const DELETED_MEMBERS_KEY = "fliipa-kanban:deleted-members";
 
 export { SEED_MEMBERS };
 
@@ -93,6 +94,28 @@ export function memberForEmail(email, board) {
   );
 }
 
+function foldLabel(value) {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+/** Persona por correo, nombre o alias, sin distinguir tildes ni mayúsculas. */
+export function memberForLabel(label, board) {
+  const needle = foldLabel(label);
+  if (!needle) return null;
+  const stored = parseMembers(board);
+  const members = stored.length ? stored : SEED_MEMBERS;
+  return (
+    members.find((member) =>
+      [member.email, member.name, ...(member.aliases || [])].some((x) => foldLabel(x) === needle)
+    ) || null
+  );
+}
+
 export function isBoardAdmin(email, board) {
   const norm = String(email || "").trim().toLowerCase();
   if (norm === BOOTSTRAP_ADMIN_EMAIL) return true;
@@ -105,11 +128,33 @@ export function isBoardAdmin(email, board) {
   return admins.includes(norm);
 }
 
-const ACCESS_MANAGE_KEYS = new Set([ACCESS_KEY, MEMBERS_KEY]);
+const ACCESS_MANAGE_KEYS = new Set([ACCESS_KEY, MEMBERS_KEY, DELETED_MEMBERS_KEY]);
 
 export function putTouchesAccessControl(incoming) {
   if (!incoming || typeof incoming !== "object") return false;
   return Object.keys(incoming).some((k) => ACCESS_MANAGE_KEYS.has(k));
+}
+
+export function withoutAccessControl(incoming) {
+  return Object.fromEntries(
+    Object.entries(incoming || {}).filter(([key]) => !ACCESS_MANAGE_KEYS.has(key))
+  );
+}
+
+/** Claves de usuarios o acceso que `incoming` trae distintas de lo guardado. */
+export function changedAccessKeys(incoming, stored) {
+  return [...ACCESS_MANAGE_KEYS].filter(
+    (key) =>
+      incoming &&
+      incoming[key] != null &&
+      JSON.stringify(parseJson(incoming[key], null)) !== JSON.stringify(parseJson(stored?.[key], null))
+  );
+}
+
+/** El guardado solo trae usuarios o acceso: es un intento explícito de cambiarlos. */
+export function putOnlyTouchesAccessControl(incoming) {
+  if (!putTouchesAccessControl(incoming)) return false;
+  return Object.keys(withoutAccessControl(incoming)).every((key) => key.startsWith("_"));
 }
 
 export function normalizeMemberRecord(raw, now = Date.now()) {

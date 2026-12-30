@@ -19,6 +19,7 @@ import { minimalFilterDemoTasks } from "./minimalFilterDemoData";
 import { isLocalDevEnvironment } from "@/shared/lib/env";
 import TaskNotesField, { CopyableTaskIdRow } from "./TaskNotesField.jsx";
 import MermaidWizardModal from "./MermaidWizardModal.jsx";
+import { itemStamp, mergeDeleted, mergeRecords, nextStamp, trashStamp } from "../../../api/boardMerge.js";
 
 // ---- Design tokens ----
 // Two palettes so the dark-mode toggle in the top bar actually re-themes
@@ -508,31 +509,10 @@ async function setWithRetry(key, value, shared) {
   return { ok: false, error: lastErr };
 }
 
-function itemStamp(item) {
-  return (item && (item.updatedAt || item.statusChangedAt || item.createdAt)) || 0;
-}
-
-function newerItem(a, b) {
-  return itemStamp(a) >= itemStamp(b) ? a : b;
-}
-
 function mergeById(existing, incoming) {
   const map = new Map(existing.map((item) => [item.id, item]));
   incoming.forEach((item) => {
     if (item && item.id) map.set(item.id, item);
-  });
-  return Array.from(map.values());
-}
-
-function mergeRecords(local, remote, deleted) {
-  const map = new Map();
-  (remote || []).forEach((item) => {
-    if (item && item.id && !deleted[item.id]) map.set(item.id, item);
-  });
-  (local || []).forEach((item) => {
-    if (!item || !item.id || deleted[item.id]) return;
-    const current = map.get(item.id);
-    map.set(item.id, current ? newerItem(item, current) : item);
   });
   return Array.from(map.values());
 }
@@ -587,7 +567,7 @@ function defaultMembers() {
 }
 
 function trashEntry(item) {
-  return { deletedAt: Date.now(), item: item || null };
+  return { deletedAt: nextStamp(itemStamp(item)), item: item || null };
 }
 
 function isPurged(entry) {
@@ -597,11 +577,6 @@ function isPurged(entry) {
 function trashItem(entry) {
   if (entry && typeof entry === "object" && !Array.isArray(entry) && entry.item) return entry.item;
   return null;
-}
-
-function trashStamp(entry) {
-  if (typeof entry === "number") return entry;
-  return (entry && entry.deletedAt) || 0;
 }
 
 function trashList(map, { includePurged = false } = {}) {
@@ -1122,8 +1097,8 @@ export default function KanbanBoard({ uiVariant = "classic", onUiVariantChange, 
         // cada lista quedándonos, registro por registro, con la versión más
         // reciente entre el respaldo local y lo que ya había en el tablero
         // compartido.
-        const deletedTaskIds = { ...remote.deletedTaskIds, ...backupDeletedTasks };
-        const deletedInitIds = { ...remote.deletedInitIds, ...backupDeletedInits };
+        const deletedTaskIds = mergeDeleted(remote.deletedTaskIds, backupDeletedTasks, initialTasks);
+        const deletedInitIds = mergeDeleted(remote.deletedInitIds, backupDeletedInits, initialInits);
         const deletedMemberIds = { ...remote.deletedMemberIds, ...backupDeletedMembers };
         const mergedTasks = mergeRecords(backupTasks, initialTasks, deletedTaskIds);
         const mergedInits = mergeRecords(backupInits, initialInits, deletedInitIds);
@@ -1170,7 +1145,7 @@ export default function KanbanBoard({ uiVariant = "classic", onUiVariantChange, 
         const remote = await pullSharedBoard(false);
         applyingRemote.current = true;
         setDeletedTaskIds((prevDeleted) => {
-          const deleted = { ...remote.deletedTaskIds, ...prevDeleted };
+          const deleted = mergeDeleted(remote.deletedTaskIds, prevDeleted, remote.tasks);
           lastDeletedTasksRef.current = JSON.stringify(deleted);
           setTasks((prev) => {
             const pending = JSON.stringify(prev) !== lastTasksRef.current;
@@ -1181,7 +1156,7 @@ export default function KanbanBoard({ uiVariant = "classic", onUiVariantChange, 
           return deleted;
         });
         setDeletedInitIds((prevDeleted) => {
-          const deleted = { ...remote.deletedInitIds, ...prevDeleted };
+          const deleted = mergeDeleted(remote.deletedInitIds, prevDeleted, remote.initiatives);
           lastDeletedInitsRef.current = JSON.stringify(deleted);
           setInitiatives((prev) => {
             const pending = JSON.stringify(prev) !== lastInitsRef.current;
@@ -1422,7 +1397,7 @@ export default function KanbanBoard({ uiVariant = "classic", onUiVariantChange, 
 
   function restoreInitiative(id) {
     const item = trashItem(deletedInitIds[id]);
-    if (item) setInitiatives((prev) => mergeById(prev, [{ ...item, id, updatedAt: Date.now() }]));
+    if (item) setInitiatives((prev) => mergeById(prev, [{ ...item, id, updatedAt: nextStamp(trashStamp(deletedInitIds[id])) }]));
     setDeletedInitIds((prev) => {
       const next = { ...prev };
       delete next[id];
@@ -1916,7 +1891,7 @@ export default function KanbanBoard({ uiVariant = "classic", onUiVariantChange, 
     setInitiatives((prev) =>
       prev.map((i) => {
         if (!idsMatch(i.id, id)) return i;
-        const next = { ...i, ...patch, updatedAt: now };
+        const next = { ...i, ...patch, updatedAt: nextStamp(i.updatedAt, now) };
         if (patch.status && patch.status !== i.status) next.statusChangedAt = now;
         return next;
       })
@@ -1934,7 +1909,7 @@ export default function KanbanBoard({ uiVariant = "classic", onUiVariantChange, 
     setTasks((prev) =>
       prev.map((t) => {
         if (t.id !== id) return t;
-        const next = { ...t, ...patch, updatedAt: now };
+        const next = { ...t, ...patch, updatedAt: nextStamp(t.updatedAt, now) };
         if (patch.status && patch.status !== t.status) next.statusChangedAt = now;
         return next;
       })
@@ -1950,7 +1925,7 @@ export default function KanbanBoard({ uiVariant = "classic", onUiVariantChange, 
 
   function restoreTask(id) {
     const item = trashItem(deletedTaskIds[id]);
-    if (item) setTasks((prev) => mergeById(prev, [{ ...item, id, updatedAt: Date.now() }]));
+    if (item) setTasks((prev) => mergeById(prev, [{ ...item, id, updatedAt: nextStamp(trashStamp(deletedTaskIds[id])) }]));
     setDeletedTaskIds((prev) => {
       const next = { ...prev };
       delete next[id];
@@ -1984,7 +1959,7 @@ export default function KanbanBoard({ uiVariant = "classic", onUiVariantChange, 
 
   function toggleBlocked(id) {
     const now = Date.now();
-    setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, blocked: !t.blocked, updatedAt: now } : t)));
+    setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, blocked: !t.blocked, updatedAt: nextStamp(t.updatedAt, now) } : t)));
   }
 
   const selectedInitiative = useMemo(
