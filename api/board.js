@@ -1,10 +1,12 @@
 import { createHash } from "node:crypto";
-import { assertCanRead, assertCanWrite, writeKeyAllowed } from "./boardAuth.js";
+import { withoutAccessControl } from "./boardAccess.js";
+import { assertCanRead, assertCanWrite } from "./boardAuth.js";
+import { mergeBoardPut } from "./boardData.js";
 import {
   boardStoreConfigError,
   readBoardBlob,
   resetBoardStoreCache,
-  writeBoardBlob,
+  updateBoardBlob,
 } from "./boardStore.js";
 
 export function resetBoardCache() {
@@ -148,19 +150,19 @@ export default async function handler(req, res) {
 
     if (req.method === "PUT") {
       const incoming = await readBody(req);
+      let auth;
       try {
-        await assertCanWrite(req, incoming);
+        auth = await assertCanWrite(req, incoming);
       } catch (e) {
         json(res, e.status || 401, { error: e.message || "No autorizado" });
         return;
       }
-      const current = await readBoardBlob();
-      const merged = {
-        ...(current && typeof current === "object" ? current : {}),
-        ...(incoming && typeof incoming === "object" ? incoming : {}),
-        _updatedAt: Date.now(),
-      };
-      await writeBoardBlob(merged);
+      // El navegador reenvía el tablero completo: usuarios y acceso solo los cambia un admin.
+      const accepted = auth.isAdmin ? incoming : withoutAccessControl(incoming);
+      const author = auth.email ? { email: auth.email, via: "web" } : null;
+      await updateBoardBlob((current) => ({
+        board: mergeBoardPut(current, accepted, { author }),
+      }));
       json(res, 200, { ok: true });
       return;
     }

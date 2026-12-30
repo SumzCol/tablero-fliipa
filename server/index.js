@@ -2,6 +2,7 @@ import express from "express";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import boardHandler from "../api/board.js";
+import tasksHandler from "../api/tasks.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const distDir = path.resolve(__dirname, "../dist");
@@ -21,6 +22,7 @@ const app = express();
 app.disable("x-powered-by");
 
 app.all(apiPath, (req, res) => boardHandler(req, res));
+app.use(`${base}/api/tasks`, (req, res) => tasksHandler(req, res, { path: req.path }));
 
 if (base) {
   app.get("/", (_req, res) => res.redirect(302, `${base}/`));

@@ -64,6 +64,11 @@ docker push "$IMAGE"
 
 BOOTSTRAP_EMAILS="${BOARD_BOOTSTRAP_EMAILS:-mf.herazo@sumz.co,fj.martinez@sumz.co,da.aviles@sumz.co,a.suarez@sumz.co,if.aponte@sumz.co,wa.bohorquez@sumz.co,ja.blanco@sumz.co,n.ibagon@sumz.co}"
 
+# fliipa-mcp (PROD) entra a /api/tasks con su token de identidad. La audiencia es el origen
+# de MCP_BOARD_URL (credits-platform, config/deploy/runtime-secrets.json).
+BOARD_SERVICE_ACCOUNTS="${BOARD_SERVICE_ACCOUNTS:-creds-runtime-public@product-fintech.iam.gserviceaccount.com}"
+BOARD_SERVICE_AUDIENCE="${BOARD_SERVICE_AUDIENCE:-https://dev-apps.fliipa.com}"
+
 echo "==> Cloud Run deploy"
 gcloud run deploy "$SERVICE" \
   --project="$PROJECT_ID" \
@@ -76,7 +81,7 @@ gcloud run deploy "$SERVICE" \
   --min-instances=0 \
   --max-instances=3 \
   --concurrency=80 \
-  --set-env-vars="^:^BOARD_STORE=firestore:GCP_PROJECT_ID=${PROJECT_ID}:FIRESTORE_COLLECTION=fliipa_kanban:FIRESTORE_DOC_ID=shared:APP_BASE_PATH=${APP_BASE_PATH}:BOARD_WRITE_KEY=${BOARD_WRITE_KEY}:BOARD_REQUIRE_AUTH=1:BOARD_BOOTSTRAP_EMAILS=${BOOTSTRAP_EMAILS}"
+  --set-env-vars="^|^BOARD_STORE=firestore|GCP_PROJECT_ID=${PROJECT_ID}|FIRESTORE_COLLECTION=fliipa_kanban|FIRESTORE_DOC_ID=shared|APP_BASE_PATH=${APP_BASE_PATH}|BOARD_WRITE_KEY=${BOARD_WRITE_KEY}|BOARD_REQUIRE_AUTH=1|BOARD_BOOTSTRAP_EMAILS=${BOOTSTRAP_EMAILS}|BOARD_SERVICE_ACCOUNTS=${BOARD_SERVICE_ACCOUNTS}|BOARD_SERVICE_AUDIENCE=${BOARD_SERVICE_AUDIENCE}"
 
 URL="$(gcloud run services describe "$SERVICE" --region="$REGION" --project="$PROJECT_ID" --format='value(status.url)')"
 echo ""
